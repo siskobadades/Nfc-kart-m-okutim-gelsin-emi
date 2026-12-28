@@ -1,0 +1,518 @@
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Minecraft NFC Kapı Kontrolü</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Minecraft tarzı piksel fontlar -->
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap" rel="stylesheet">
+    <style>
+        /* Genel Stil ve Piksel Atmosferi */
+        body {
+            font-family: 'VT323', monospace;
+            background-color: #1c1917;
+            /* Koyu Minecraft taş/cobblestone dokusu hissi */
+            background-image: 
+                linear-gradient(45deg, rgba(41, 37, 36, 0.7) 25%, transparent 25%), 
+                linear-gradient(-45deg, rgba(41, 37, 36, 0.7) 25%, transparent 25%), 
+                linear-gradient(45deg, transparent 75%, rgba(28, 25, 23, 0.9) 75%), 
+                linear-gradient(-45deg, transparent 75%, rgba(28, 25, 23, 0.9) 75%);
+            background-size: 32px 32px;
+            background-position: 0 0, 0 16px, 16px -16px, -16px 0px;
+            color: #f5f5f4;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        .font-pixel {
+            font-family: 'Press Start 2P', cursive;
+        }
+
+        /* Minecraft Buton Stilleri */
+        .mc-btn {
+            position: relative;
+            background-color: #5b8c32;
+            border: 3px solid #1e1e1e;
+            box-shadow: 
+                inset 3px 3px 0px #80c249, 
+                inset -3px -3px 0px #3a5c1e,
+                0px 4px 0px #000000;
+            color: #ffffff;
+            text-shadow: 2px 2px 0px #1e1e1e;
+            transition: transform 0.05s, box-shadow 0.05s, background-color 0.1s;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .mc-btn:hover {
+            background-color: #6ca63d;
+        }
+
+        .mc-btn:active {
+            transform: translateY(3px);
+            box-shadow: 
+                inset 3px 3px 0px #3a5c1e, 
+                inset -3px -3px 0px #80c249,
+                0px 1px 0px #000000;
+        }
+
+        .mc-btn-stone {
+            background-color: #707070;
+            box-shadow: 
+                inset 3px 3px 0px #9e9e9e, 
+                inset -3px -3px 0px #424242,
+                0px 4px 0px #000000;
+        }
+        .mc-btn-stone:hover { background-color: #828282; }
+        .mc-btn-stone:active {
+            box-shadow: 
+                inset 3px 3px 0px #424242, 
+                inset -3px -3px 0px #9e9e9e,
+                0px 1px 0px #000000;
+        }
+
+        .mc-btn-red {
+            background-color: #9e2a2b;
+            box-shadow: 
+                inset 3px 3px 0px #d64045, 
+                inset -3px -3px 0px #5c1617,
+                0px 4px 0px #000000;
+        }
+        .mc-btn-red:hover { background-color: #b53233; }
+        .mc-btn-red:active {
+            box-shadow: 
+                inset 3px 3px 0px #5c1617, 
+                inset -3px -3px 0px #d64045,
+                0px 1px 0px #000000;
+        }
+
+        /* Minecraft Bilgi Paneli */
+        .mc-panel {
+            background-color: #292524;
+            border: 4px solid #0c0a09;
+            box-shadow: inset 3px 3px 0px #44403c, inset -3px -3px 0px #1c1917;
+        }
+
+        /* 3D Kapı Çerçevesi ve Animasyon */
+        .door-scene {
+            perspective: 1000px;
+            width: 192px;
+            height: 360px;
+            margin: 0 auto;
+            position: relative;
+        }
+
+        .door-frame {
+            width: 100%;
+            height: 100%;
+            background: #0f0d0c; /* İç mekan karanlığı */
+            border: 12px solid #57534e; /* Taş kapı kasası */
+            border-bottom: 12px solid #44403c;
+            box-shadow: 
+                inset 0 0 30px #000,
+                0 10px 25px rgba(0,0,0,0.8);
+            position: relative;
+            overflow: visible;
+        }
+
+        /* Karanlık odanın içinde hafif meşale parıltısı */
+        .room-glow {
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(circle at 50% 60%, rgba(251, 146, 60, 0.25) 0%, rgba(15, 13, 12, 0.95) 75%);
+            opacity: 0;
+            transition: opacity 0.4s ease;
+        }
+
+        .door-scene.is-open .room-glow {
+            opacity: 1;
+        }
+
+        /* Dönen Kapı Kanadı */
+        .door-leaf {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            transform-origin: left center;
+            transition: transform 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+            transform-style: preserve-3d;
+            cursor: pointer;
+        }
+
+        .door-scene.is-open .door-leaf {
+            transform: rotateY(-108deg);
+        }
+
+        /* Kapı SVG'si için keskin piksel görüntüsü */
+        .pixelated {
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+
+        /* Hata Titreme Animasyonu */
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            20%, 60% { transform: translateX(-8px); }
+            40%, 80% { transform: translateX(8px); }
+        }
+        .shake {
+            animation: shake 0.4s ease-in-out;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-between p-4 sm:p-6">
+
+    <!-- Üst Başlık -->
+    <header class="w-full max-w-md text-center mt-2 mb-4">
+        <div class="inline-block bg-stone-900/90 border-2 border-stone-700 px-4 py-2 rounded">
+            <h1 class="font-pixel text-sm sm:text-base text-amber-400 tracking-wider leading-relaxed drop-shadow-[0_2px_0_rgba(0,0,0,1)]">
+                MINECRAFT NFC KAPI
+            </h1>
+        </div>
+        <p class="text-stone-400 text-lg mt-2 tracking-wide">
+            Yetkili Kart: <span class="text-emerald-400 font-bold">1D:61:8F:54:A5:00:00</span>
+        </p>
+    </header>
+
+    <!-- Durum Bildirim Kutusu -->
+    <div id="statusBanner" class="w-full max-w-md mb-4 px-4 py-2 rounded border-2 border-stone-800 bg-stone-900/90 text-center text-xl transition-all duration-300">
+        Kapı <span class="text-red-400 font-bold">KAPALI</span>. Kartı okutun veya kapıya tıklayın.
+    </div>
+
+    <!-- Ortadaki Piksel-Art Minecraft Meşe Kapısı -->
+    <main class="flex-grow flex flex-col items-center justify-center my-2 w-full">
+        <div id="doorScene" class="door-scene" onclick="toggleDoor()" title="Kapıyı açmak/kapatmak için tıkla">
+            <div class="door-frame rounded-sm">
+                <!-- Kapı açıldığında arkada görünen hafif meşale ışığı -->
+                <div class="room-glow flex items-center justify-center">
+                    <div class="text-center opacity-70">
+                        <span class="text-5xl block mb-1">🔥</span>
+                        <span class="font-pixel text-[10px] text-amber-300">HOŞ GELDİN</span>
+                    </div>
+                </div>
+
+                <!-- Menteşeden Dönen Kapı Kanadı -->
+                <div class="door-leaf">
+                    <!-- Inline SVG Piksel-Art Minecraft Oak Door (Meşe Kapısı) -->
+                    <svg class="w-full h-full pixelated block" viewBox="0 0 16 32" xmlns="http://www.w3.org/2000/svg">
+                        <!-- Dış ahşap çerçeve -->
+                        <rect x="0" y="0" width="16" height="32" fill="#8f6b3e"/>
+                        <rect x="0" y="0" width="16" height="1" fill="#a8814d"/>
+                        <rect x="0" y="0" width="1" height="32" fill="#a8814d"/>
+                        <rect x="15" y="0" width="1" height="32" fill="#634625"/>
+                        <rect x="0" y="31" width="16" height="1" fill="#634625"/>
+
+                        <!-- Üst pencere boşlukları (4'lü meşe kapı penceresi) -->
+                        <!-- Sol üst pencere -->
+                        <rect x="3" y="3" width="4" height="5" fill="#1c140d"/>
+                        <rect x="3" y="3" width="4" height="1" fill="#4f371d"/>
+                        <!-- Sağ üst pencere -->
+                        <rect x="9" y="3" width="4" height="5" fill="#1c140d"/>
+                        <rect x="9" y="3" width="4" height="1" fill="#4f371d"/>
+                        <!-- Sol alt pencere -->
+                        <rect x="3" y="10" width="4" height="4" fill="#1c140d"/>
+                        <rect x="3" y="10" width="4" height="1" fill="#4f371d"/>
+                        <!-- Sağ alt pencere -->
+                        <rect x="9" y="10" width="4" height="4" fill="#1c140d"/>
+                        <rect x="9" y="10" width="4" height="1" fill="#4f371d"/>
+
+                        <!-- Pencere arası ahşap detaylar -->
+                        <rect x="7" y="3" width="2" height="11" fill="#9c7544"/>
+                        <rect x="3" y="8" width="10" height="2" fill="#9c7544"/>
+
+                        <!-- Alt ahşap paneller -->
+                        <rect x="2" y="16" width="12" height="14" fill="#7a5932"/>
+                        <rect x="3" y="17" width="10" height="5" fill="#a37c49"/>
+                        <rect x="3" y="17" width="10" height="1" fill="#ba9159"/>
+                        <rect x="3" y="21" width="10" height="1" fill="#634625"/>
+
+                        <rect x="3" y="24" width="10" height="5" fill="#a37c49"/>
+                        <rect x="3" y="24" width="10" height="1" fill="#ba9159"/>
+                        <rect x="3" y="28" width="10" height="1" fill="#634625"/>
+
+                        <!-- Ahşap doku pikselleri -->
+                        <rect x="1" y="5" width="1" height="6" fill="#7a5932"/>
+                        <rect x="14" y="12" width="1" height="7" fill="#7a5932"/>
+                        <rect x="5" y="19" width="2" height="1" fill="#8f6b3e"/>
+                        <rect x="9" y="26" width="2" height="1" fill="#8f6b3e"/>
+
+                        <!-- Sol taraftaki demir menteşeler -->
+                        <rect x="0" y="6" width="2" height="2" fill="#3b3b3b"/>
+                        <rect x="0" y="6" width="1" height="1" fill="#707070"/>
+                        <rect x="0" y="23" width="2" height="2" fill="#3b3b3b"/>
+                        <rect x="0" y="23" width="1" height="1" fill="#707070"/>
+
+                        <!-- Sağ taraftaki metal kapı kolu / kilidi -->
+                        <rect x="12" y="15" width="2" height="3" fill="#2b2b2b"/>
+                        <rect x="12" y="15" width="1" height="1" fill="#737373"/>
+                        <rect x="13" y="16" width="1" height="1" fill="#9e9e9e"/>
+                    </svg>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <!-- Kontrol Butonları -->
+    <section class="w-full max-w-md flex flex-col gap-3 my-4">
+        <!-- Web NFC Başlatma Butonu -->
+        <button id="scanBtn" onclick="startNFCScan()" class="mc-btn w-full py-3 px-4 text-xl sm:text-2xl tracking-wider rounded-sm flex items-center justify-center gap-2">
+            <span>📡</span> NFC Taramayı Başlat
+        </button>
+
+        <!-- Test / Simülasyon Butonları (Masaüstü ve iPhone için) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button onclick="simulateCard('1D:61:8F:54:A5:00:00')" class="mc-btn mc-btn-stone py-2.5 px-3 text-lg rounded-sm flex items-center justify-center gap-2">
+                <span>🔑</span> Doğru Kartı Simüle Et
+            </button>
+            <button onclick="simulateCard('AA:BB:CC:DD:EE:FF:01')" class="mc-btn mc-btn-red py-2.5 px-3 text-lg rounded-sm flex items-center justify-center gap-2">
+                <span>⛔</span> Farklı Kartı Simüle Et
+            </button>
+        </div>
+    </section>
+
+    <!-- Alt Bilgi Paneli: Son Okunan Kart Bilgileri -->
+    <footer class="w-full max-w-md mc-panel p-4 rounded-sm">
+        <div class="flex items-center justify-between border-b-2 border-stone-700 pb-2 mb-2">
+            <h2 class="font-pixel text-[11px] text-stone-300">SON OKUNAN KART</h2>
+            <span id="nfcSupportBadge" class="text-xs px-2 py-0.5 rounded bg-stone-800 text-stone-400 border border-stone-600">
+                Kontrol ediliyor...
+            </span>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-lg">
+            <div>
+                <span class="text-stone-400 block text-sm">Seri Numarası:</span>
+                <span id="lastSerial" class="text-amber-300 font-bold tracking-wider">-</span>
+            </div>
+            <div class="text-right">
+                <span class="text-stone-400 block text-sm">Durum:</span>
+                <span id="lastStatus" class="text-stone-300 font-bold">Bekleniyor</span>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        // Hedef NFC Kart Seri Numarası
+        const TARGET_UID = "1D:61:8F:54:A5:00:00";
+
+        let isDoorOpen = false;
+        let audioCtx = null;
+        let isScanning = false;
+
+        // DOM Elemanları
+        const doorScene = document.getElementById('doorScene');
+        const statusBanner = document.getElementById('statusBanner');
+        const lastSerialEl = document.getElementById('lastSerial');
+        const lastStatusEl = document.getElementById('lastStatus');
+        const scanBtn = document.getElementById('scanBtn');
+        const nfcSupportBadge = document.getElementById('nfcSupportBadge');
+
+        // Sayfa yüklendiğinde Web NFC desteğini kontrol et
+        window.addEventListener('DOMContentLoaded', () => {
+            if ('NDEFReader' in window) {
+                nfcSupportBadge.textContent = 'NFC Destekleniyor';
+                nfcSupportBadge.className = 'text-xs px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-700';
+            } else {
+                nfcSupportBadge.textContent = 'Simülasyon Modu';
+                nfcSupportBadge.className = 'text-xs px-2 py-0.5 rounded bg-amber-950 text-amber-400 border border-amber-700';
+            }
+        });
+
+        // Web Audio API Bağlamını Başlat (Kullanıcı etkileşimi gerektirir)
+        function initAudio() {
+            if (!audioCtx) {
+                const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+                audioCtx = new AudioContextClass();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        /**
+         * Minecraft Tahta Kapı Açılma / Kapanma Sesi Sentezleyici (Web Audio API)
+         * Dışarıdan dosya yüklemeden tahta gıcırtısı ve tok mandal/kapanma sesi üretir.
+         */
+        function playMinecraftDoorSound(opening) {
+            try {
+                initAudio();
+                const now = audioCtx.currentTime;
+
+                // 1. Kısa Tahta Gıcırtısı (Wood Creak - Bandpass gürültü + frekans kayması)
+                const osc = audioCtx.createOscillator();
+                const oscGain = audioCtx.createGain();
+                osc.type = 'sawtooth';
+
+                const filter = audioCtx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.Q.setValueAtTime(3.5, now);
+
+                if (opening) {
+                    // Açılma: Hafif yukarı doğru gıcırtı
+                    osc.frequency.setValueAtTime(110, now);
+                    osc.frequency.exponentialRampToValueAtTime(195, now + 0.09);
+                    filter.frequency.setValueAtTime(420, now);
+                    filter.frequency.linearRampToValueAtTime(680, now + 0.09);
+                } else {
+                    // Kapanma: Hafif aşağı doğru gıcırtı
+                    osc.frequency.setValueAtTime(185, now);
+                    osc.frequency.exponentialRampToValueAtTime(85, now + 0.08);
+                    filter.frequency.setValueAtTime(550, now);
+                    filter.frequency.linearRampToValueAtTime(280, now + 0.08);
+                }
+
+                oscGain.gain.setValueAtTime(0.001, now);
+                oscGain.gain.linearRampToValueAtTime(0.18, now + 0.015);
+                oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+
+                osc.connect(filter);
+                filter.connect(oscGain);
+                oscGain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.12);
+
+                // 2. Tok Tahta Tık / Kapanma Sesi (Wood Thud)
+                const thudDelay = opening ? 0.02 : 0.06;
+                const thudOsc = audioCtx.createOscillator();
+                const thudGain = audioCtx.createGain();
+                thudOsc.type = 'triangle';
+
+                if (opening) {
+                    // Hafif mandal açılma tıkı
+                    thudOsc.frequency.setValueAtTime(220, now + thudDelay);
+                    thudOsc.frequency.exponentialRampToValueAtTime(65, now + thudDelay + 0.07);
+                    thudGain.gain.setValueAtTime(0.35, now + thudDelay);
+                } else {
+                    // Kapanırken daha tok ve güçlü çarpma sesi
+                    thudOsc.frequency.setValueAtTime(160, now + thudDelay);
+                    thudOsc.frequency.exponentialRampToValueAtTime(42, now + thudDelay + 0.1);
+                    thudGain.gain.setValueAtTime(0.55, now + thudDelay);
+                }
+
+                thudGain.gain.exponentialRampToValueAtTime(0.001, now + thudDelay + 0.11);
+
+                thudOsc.connect(thudGain);
+                thudGain.connect(audioCtx.destination);
+                thudOsc.start(now + thudDelay);
+                thudOsc.stop(now + thudDelay + 0.12);
+
+            } catch (e) {
+                console.error("Ses çalınamadı:", e);
+            }
+        }
+
+        /**
+         * Yetkisiz Kart Hata Sesi (Kısa, kalın uyarı tonu)
+         */
+        function playErrorSound() {
+            try {
+                initAudio();
+                const now = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(150, now);
+                osc.frequency.setValueAtTime(110, now + 0.12);
+
+                gain.gain.setValueAtTime(0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start(now);
+                osc.stop(now + 0.3);
+            } catch (e) {
+                console.error("Hata sesi çalınamadı:", e);
+            }
+        }
+
+        // Kapıyı aç veya kapat
+        function toggleDoor() {
+            isDoorOpen = !isDoorOpen;
+            if (isDoorOpen) {
+                doorScene.classList.add('is-open');
+                playMinecraftDoorSound(true);
+                statusBanner.innerHTML = 'Kapı <span class="text-emerald-400 font-bold">AÇIK</span>! Kapatmak için tekrar okutun.';
+                statusBanner.className = 'w-full max-w-md mb-4 px-4 py-2 rounded border-2 border-emerald-700 bg-emerald-950/80 text-center text-xl transition-all duration-300';
+            } else {
+                doorScene.classList.remove('is-open');
+                playMinecraftDoorSound(false);
+                statusBanner.innerHTML = 'Kapı <span class="text-red-400 font-bold">KAPALI</span>. Açmak için kartı okutun.';
+                statusBanner.className = 'w-full max-w-md mb-4 px-4 py-2 rounded border-2 border-stone-800 bg-stone-900/90 text-center text-xl transition-all duration-300';
+            }
+        }
+
+        // Okunan seri numarasını kontrol et (Büyük/küçük harf duyarsız)
+        function handleCardRead(serialNumber) {
+            const cleanSerial = (serialNumber || '').trim().toUpperCase();
+            lastSerialEl.textContent = cleanSerial || 'Bilinmiyor';
+
+            if (cleanSerial === TARGET_UID.toUpperCase()) {
+                lastStatusEl.textContent = 'Yetkili (Erişim Onaylandı)';
+                lastStatusEl.className = 'text-emerald-400 font-bold';
+                toggleDoor();
+            } else {
+                lastStatusEl.textContent = 'Yetkisiz Kart!';
+                lastStatusEl.className = 'text-red-500 font-bold';
+                playErrorSound();
+                statusBanner.innerHTML = '<span class="text-red-400 font-bold">⛔ YETKİSİZ KART!</span> Erişim reddedildi.';
+                statusBanner.className = 'w-full max-w-md mb-4 px-4 py-2 rounded border-2 border-red-700 bg-red-950/90 text-center text-xl transition-all duration-300';
+                
+                // Kapıyı hafifçe titret
+                doorScene.classList.remove('shake');
+                void doorScene.offsetWidth; // Animasyonu sıfırla
+                doorScene.classList.add('shake');
+            }
+        }
+
+        // Simülasyon Butonu İşlevi
+        function simulateCard(serial) {
+            handleCardRead(serial);
+        }
+
+        // Web NFC API Entegrasyonu
+        async function startNFCScan() {
+            initAudio();
+
+            if (!('NDEFReader' in window)) {
+                statusBanner.innerHTML = '⚠️ Bu cihaz/tarayıcı <b>Web NFC</b> desteklemiyor. Test butonlarını kullanın.';
+                statusBanner.className = 'w-full max-w-md mb-4 px-4 py-2 rounded border-2 border-amber-600 bg-amber-950/80 text-center text-xl';
+                return;
+            }
+
+            if (isScanning) {
+                statusBanner.innerHTML = '📡 NFC zaten dinleniyor... Kartınızı telefonun arkasına yaklaştırın.';
+                return;
+            }
+
+            try {
+                const ndef = new NDEFReader();
+                await ndef.scan();
+                isScanning = true;
+                scanBtn.innerHTML = '<span>✅</span> NFC Dinleniyor (Kart Yaklaştırın)';
+                scanBtn.classList.add('opacity-90');
+
+                statusBanner.innerHTML = '📡 NFC Taraması aktif. Kartınızı telefonun arkasına dokundurun.';
+                statusBanner.className = 'w-full max-w-md mb-4 px-4 py-2 rounded border-2 border-sky-600 bg-sky-950/80 text-center text-xl';
+
+                ndef.addEventListener("readingerror", () => {
+                    playErrorSound();
+                    statusBanner.innerHTML = '⚠️ Kart okunamadı, lütfen tekrar deneyin.';
+                });
+
+                ndef.addEventListener("reading", ({ serialNumber }) => {
+                    handleCardRead(serialNumber);
+                });
+
+            } catch (error) {
+                console.error("NFC Hatası:", error);
+                statusBanner.innerHTML = '❌ NFC başlatılamadı: ' + error.message;
+                statusBanner.className = 'w-full max-w-md mb-4 px-4 py-2 rounded border-2 border-red-700 bg-red-950/80 text-center text-xl';
+            }
+        }
+    </script>
+</body>
+</html>
